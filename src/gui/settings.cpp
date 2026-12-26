@@ -38,7 +38,7 @@ void Settings::load() {
         {"ShowInput", "1"}, {"ShowSegEnds", "0"}, {"ShowPathEnds", "1"}, {"ShowToolPaths", "1"}, {"ShowRapids", "1"}, {"ShowDirections", "0"}, {"ShowMachine", "1"}, {"ShowStarts", "1"}, {"ShowTrueWidth", "0"},
         {"LinkTolerance", "0.01"}, {"ArcTolerance", "0.01"}, {"ArcMinSegs", "4"}, {"RemoveDuplicates", "1"}, {"ImportPosition", "1"}, {"DxfUnits", "0"}, {"DxfPoints", "1"}, {"SvgColours", "0"}, {"ImportScale", "1"},
         {"GridSize", "0"}, {"SnapGrid", "0"}, {"Bump", "1"}, {"CornerSnap", "2"}, {"PierceClearance", "1"}, {"BackupSeconds", "120"}, {"DrillTolerance", "0.1"},
-        {"AskSave", "1"}, {"ShowWarnings", "1"}, {"SimRapid", "10000"},
+        {"AskSave", "1"}, {"ShowWarnings", "1"}, 
         {"ColBackground", "#1a0505"}, {"ColMachine", "#3d0b0b"}, {"ColMaterial", "#8c6a6a"}, {"ColClosed", "#e8503a"}, {"ColOpen", "#c060ff"}, {"ColToolPath", "#35e070"}, {"ColLead", "#ffe23c"}, {"ColRapid", "#5a8cff"}, {"ColWidth", "#24603a"}, {"ColSelected", "#ffffff"}, {"ColStart", "#3ce0ff"}, {"ColOther", "#806060"}};
     for (auto& d : def) p[d.first] = d.second;
     std::string t; if (!readFile(userDir() + "/settings.ini", t)) return;

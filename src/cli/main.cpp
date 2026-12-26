@@ -1,4 +1,5 @@
 // kerfcam-cli: convert a job to machine code, or describe a job or post, without the interface.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -45,7 +46,18 @@ int main(int argc, char** argv) {
         Job j; Part p; std::vector<std::string> w; if (!importDrawing(pos[1], {}, p, w, err)) return fail();
         for (auto& s : w) std::printf("Warning: %s\n", s.c_str());
         Box b = p.localBox(); p.pos = {b.w() / 2 + 10, b.h() / 2 + 10}; j.parts.push_back(p); j.tools.push_back(newTool("PlasmaTool")); j.tools[0].p.set("Name", autoToolName(j.tools[0], false));
-        for (auto& l : p.layers()) { Operation o = newOperation("JetOperation"); o.p.set("ID", j.nextOpId(j.parts[0])); o.p.set("Layer", l); o.p.set("Lead in", 5); o.p.set("Lead in type", LEAD_ARC); o.p.set("Name", autoOpName(j, o)); j.parts[0].ops.push_back(o); }
+        // A layer whose outlines all lie inside another layer holds holes, so it is cut on the inside.
+        auto holes = [&](const std::string& l) {
+            bool any = false;
+            for (auto& c : p.contours) if (c.layer == l && c.closed()) {
+                bool in = false; for (auto& q : p.contours) in |= q.layer != l && q.closed() && q.contains(c.segs[0].a);
+                if (!in) return false;
+                any = true;
+            }
+            return any;
+        };
+        auto layers = p.layers(); std::stable_partition(layers.begin(), layers.end(), holes);   // holes before outlines
+        for (auto& l : layers) { Operation o = newOperation("JetOperation"); o.p.set("ID", j.nextOpId(j.parts[0])); o.p.set("Layer", l); o.p.set("Contour method", holes(l) ? INSIDE_OFFSET : OUTSIDE_OFFSET); o.p.set("Lead in", 5); o.p.set("Lead in type", LEAD_ARC); o.p.set("Name", autoOpName(j, o)); j.parts[0].ops.push_back(o); }
         refreshAll(j); if (!saveJob(pos[2], j, err)) return fail();
         return 0;
     }

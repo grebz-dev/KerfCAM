@@ -137,13 +137,13 @@ void Canvas::paint(wxDC& dc, wxSize size) {
 }
 
 bool Canvas::simPosition(double sec, Pt& p, bool& cutting, int& cut, double& total) const {
-    const Job& j = m_host.job(); double t = 0, rapid = std::max(1.0, settings().p.num("SimRapid", 10000)) / 60; Pt at{0, 0}; bool got = false; int n = 0; cutting = false; cut = 0; p = at;
+    const Job& j = m_host.job(); double t = 0, rapid = std::max(1.0, j.table.num("RapidSpeed", 2000)) / 60; Pt at{0, 0}; bool got = false; int n = 0; cutting = false; cut = 0; p = at;
     auto step = [&](Pt a, std::function<Pt(double)> f, double dur, bool c) { (void)a; if (!got && t + dur >= sec) { p = f(dur > 0 ? (sec - t) / dur : 1); cutting = c; cut = n; got = true; } t += dur; };
     for (auto& o : program.ops) {
-        const Tool* tool = o.op >= 0 ? j.tool(j.source(j.parts[o.part]).ops[o.op].p.integer("Tool")) : j.tool(j.cutoff.integer("Tool")); double wait = tool ? tool->p.num("Pierce delay") + tool->p.num("Preheat time") : 0;
+        const Tool* tool = o.op >= 0 ? j.tool(j.source(j.parts[o.part]).ops[o.op].p.integer("Tool")) : j.tool(j.cutoff.integer("Tool")); double wait = tool ? tool->p.num("Pierce delay") + tool->p.num("Start delay") + tool->p.num("Preheat time") : 0, end = tool ? tool->p.num("Pause at end of cut") : 0;
         for (auto& c : o.cuts) { if (c.path.empty()) continue; Pt q = c.first(); if (!c.chained) { step(at, [&](double k) { return at + (q - at) * k; }, dist(at, q) / rapid, false); step(q, [&](double) { return q; }, wait, true); }
-            for (auto& g : c.path) step(g.seg.a, [&](double k) { return g.seg.at(k); }, g.feed > 0 ? g.seg.length() / g.feed * 60 : 0, true); at = c.last(); n++; }
-        for (auto& h : o.holes) { step(at, [&](double k) { return at + (h.pos - at) * k; }, dist(at, h.pos) / rapid, false); at = h.pos; step(at, [&](double) { return at; }, wait, true); }
+            for (auto& g : c.path) step(g.seg.a, [&](double k) { return g.seg.at(k); }, g.feed > 0 ? g.seg.length() / g.feed * 60 : 0, true); at = c.last(); if (!c.chained) step(at, [&](double) { return at; }, end, true); n++; }
+        for (auto& h : o.holes) { step(at, [&](double k) { return at + (h.pos - at) * k; }, dist(at, h.pos) / rapid, false); at = h.pos; step(at, [&](double) { return at; }, wait + end, true); }
     }
     if (!got) { p = at; cut = n; } total = t; return t > 0;
 }
