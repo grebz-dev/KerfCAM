@@ -1,0 +1,38 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libwxgtk3.2-dev
+      - run: cmake -S . -B build -G Ninja -DCMAKE_INSTALL_PREFIX=dist
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+      - run: cmake --install build
+      - run: tar czf kerfcam-linux.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kerfcam-linux
+          path: kerfcam-linux.tar.gz
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: git mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+      - run: cmake -S . -B build -G Ninja -DKERFCAM_FETCH_WX=ON
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+      - run: cmake --install build --prefix dist --component Unspecified
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kerfcam-windows
+          path: dist

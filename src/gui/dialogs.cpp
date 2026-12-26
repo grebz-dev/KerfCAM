@@ -36,7 +36,7 @@ bool FormDialog::storeAll() {
     return true;
 }
 bool FormDialog::run() {
-    m_main->Add(CreateSeparatedButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxALL, 6); GetSizer()->SetSizeHints(this); CentreOnParent(); return ShowModal() == wxID_OK;
+    m_main->Add(CreateSeparatedButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxALL, 6); if (m_book && m_book->GetPageCount() > 5) m_book->SetMinSize(FromDIP(wxSize(680, -1))); GetSizer()->SetSizeHints(this); CentreOnParent(); return ShowModal() == wxID_OK;
 }
 static wxArrayString items(std::initializer_list<const char*> l) { wxArrayString a; for (auto s : l) a.Add(s); return a; }
 static UnitKind unitOf(int sc) { switch (sc) { case 0: return U_LINEAR; case 1: return U_FEED; case 2: return U_ANGLE; case 3: return U_TIME; case 5: return U_PERCENT; case 7: return U_INT; default: return U_NONE; } }

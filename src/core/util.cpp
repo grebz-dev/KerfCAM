@@ -183,6 +183,11 @@ struct Expr {
             double v = 0; if (!parseDouble(s.substr(b, i - b), v)) err = "bad number";
             size_t save = i; double k; std::string w = word();
             if (!w.empty() && unitOf(w, k)) return v * k;
+            // In "1/8 in" the unit belongs to the whole fraction, not to the 8.
+            i = save; ws(); if (i < s.size() && s[i] == '/') {
+                size_t n = ++i; ws(); n = i; while (i < s.size() && (std::isdigit((unsigned char)s[i]) || s[i] == '.')) i++;
+                double d; if (i > n && parseDouble(s.substr(n, i - n), d) && d != 0) { std::string u = word(); if (!u.empty() && unitOf(u, k)) return v / d * k; }
+            }
             i = save; bare = true; return v;
         }
         if (std::isalpha((unsigned char)s[i]) || s[i] == '_') {

@@ -102,7 +102,7 @@ private:
 
 MainFrame::MainFrame() : wxFrame(nullptr, wxID_ANY, "KerfCAM", wxDefaultPosition, wxDefaultSize) {
     wxIconBundle ib; for (int s : {16, 32, 48, 64}) { wxIcon i; i.CopyFromBitmap(makeIcon("app", s)); ib.AddIcon(i); } SetIcons(ib);
-    CreateStatusBar(3); int w[3] = {-3, FromDIP(230), -2}; SetStatusWidths(3, w); m_mgr.SetManagedWindow(this); m_canvas = new Canvas(this, *this); m_canvas->SetDropTarget(new Drop(this)); SetDropTarget(new Drop(this));
+    CreateStatusBar(3); int w[3] = {-3, FromDIP(230), -2}; SetStatusWidths(3, w); m_mgr.SetManagedWindow(this); auto* art = m_mgr.GetArtProvider(); art->SetColour(wxAUI_DOCKART_INACTIVE_CAPTION_COLOUR, wxColour(196, 202, 210)); art->SetColour(wxAUI_DOCKART_INACTIVE_CAPTION_GRADIENT_COLOUR, wxColour(222, 226, 231)); art->SetColour(wxAUI_DOCKART_INACTIVE_CAPTION_TEXT_COLOUR, wxColour(30, 34, 40)); m_canvas = new Canvas(this, *this); m_canvas->SetDropTarget(new Drop(this)); SetDropTarget(new Drop(this));
     buildMenus(); buildBars(); buildPanes(); m_mgr.Update(); m_layout = m_mgr.SavePerspective(); if (!settings().p.str("Layout").empty()) m_mgr.LoadPerspective(U(settings().p.str("Layout")));
     SetMinSize(FromDIP(wxSize(760, 520))); int ww = settings().p.integer("WinW", 1240), hh = settings().p.integer("WinH", 800); SetSize(FromDIP(wxSize(ww, hh))); Centre(); if (settings().p.flag("WinMax")) Maximize();
     m_backup.SetOwner(this); Bind(wxEVT_TIMER, [this](wxTimerEvent&) { if (m_dirty) { std::string e; saveJob(settings().userDir() + "/backup.job", m_job, e); } }, m_backup.GetId()); int b = settings().p.integer("BackupSeconds", 120); if (b > 0) m_backup.Start(std::max(10, b) * 1000);
