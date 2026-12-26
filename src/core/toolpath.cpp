@@ -31,11 +31,23 @@ static std::vector<int> layerContours(const Part& src, const Operation& o) {
     for (size_t i = 0; i < src.contours.size(); i++) if (src.contours[i].layer == l) r.push_back((int)i);
     return r;
 }
-static int nearestContour(const Part& src, const std::vector<int>& ids, Pt p, double* d = nullptr) {
-    int best = -1; double bd = 1e300;
-    for (int i : ids) { double x = src.contours[i].nearest(p); if (x < bd) { bd = x; best = i; } }
-    if (d) *d = bd;
-    return best;
+// Pairs start points with contours: result[start] is a contour index or -1. Several strokes can
+// share an end, so a contour that already has its start gives way to one that has none.
+static std::map<int, int> matchStarts(const Part& src, const std::vector<int>& ids, int opId, double limit) {
+    std::map<int, int> byContour;
+    for (size_t s = 0; s < src.starts.size(); s++) {
+        const StartPoint& sp = src.starts[s]; if (sp.opId != opId) continue;
+        std::vector<double> d; double bd = 1e300; for (int i : ids) { d.push_back(src.contours[i].isPoint() ? 1e300 : src.contours[i].nearest(sp.pos)); bd = std::min(bd, d.back()); }
+        if (bd > limit) continue;
+        int best = -1, score = -1;
+        for (size_t k = 0; k < ids.size(); k++) {
+            if (d[k] > bd + 1e-3 || byContour.count(ids[k])) continue;
+            const Contour& c = src.contours[ids[k]]; int q = !c.closed() && dist(c.segs.front().a, sp.pos) < 1e-2 ? 2 : !c.closed() && dist(c.segs.back().b, sp.pos) < 1e-2 ? 1 : 0;
+            if (q > score) { score = q; best = ids[k]; }
+        }
+        if (best >= 0) byContour[best] = (int)s;
+    }
+    return byContour;
 }
 
 namespace {
@@ -91,7 +103,8 @@ struct Maker {
         Contour c = c0; int side; double off = 0;
         if (closed) {
             // Alternate contours are holes, so the kept material swaps sides with each level.
-            bool outside = (method == INSIDE_OFFSET) == (depth[k] % 2 == 1);
+            // Without an offset SheetCam cuts closed shapes counter-clockwise.
+            bool outside = method != NO_OFFSET && (method == INSIDE_OFFSET) == (depth[k] % 2 == 1);
             // Plasma cuts square on the right of travel: outsides run clockwise, holes counter-clockwise.
             bool wantCcw = !outside; if (revOp != revSp) wantCcw = !wantCcw;
             if ((c.area() > 0) != wantCcw) c = c.reversed();
@@ -283,13 +296,9 @@ void refreshStarts(Job& job, int pi, int oi, const PathSettings& set) {
     if (job.parts[pi].copyOf >= 0) return;
     Part& p = job.parts[pi]; Operation& o = p.ops[oi]; int id = o.id();
     if (o.type() != "JetOperation") return;
-    auto ids = layerContours(p, o); std::map<int, int> have; std::vector<StartPoint> keep; int mx = -1;
-    for (auto& s : p.starts) {
-        if (s.opId != id) { keep.push_back(s); continue; }
-        double d; int c = nearestContour(p, ids, s.pos, &d);
-        if (c < 0 || d > 0.5 || have.count(c)) continue;
-        have[c] = 1; mx = std::max(mx, s.order); keep.push_back(s);
-    }
+    auto ids = layerContours(p, o); std::map<int, int> have = matchStarts(p, ids, id, 0.5); std::vector<StartPoint> keep; int mx = -1; std::set<int> used;
+    for (auto& h : have) used.insert(h.second);
+    for (size_t k = 0; k < p.starts.size(); k++) { auto& s = p.starts[k]; if (s.opId != id) keep.push_back(s); else if (used.count((int)k)) { mx = std::max(mx, s.order); keep.push_back(s); } }
     bool added = false; p.starts = keep;
     Maker mk(job, pi, oi, set);
     for (size_t k = 0; k < ids.size(); k++) {
@@ -365,8 +374,7 @@ OpPath operationPath(const Job& job, int pi, int oi, const PathSettings& set, st
     if (ty != "JetOperation") return r;
     Maker mk(job, pi, oi, set);
     if (!mk.tool) { say("the tool it uses does not exist"); return r; }
-    std::map<int, int> startOf;
-    for (size_t s = 0; s < src.starts.size(); s++) if (src.starts[s].opId == o.id()) { double d; int c = nearestContour(src, mk.ids, src.starts[s].pos, &d); if (c >= 0 && !startOf.count(c)) startOf[c] = (int)s; }
+    std::map<int, int> startOf = matchStarts(src, mk.ids, o.id(), 1e300);
     int lost = 0;
     for (size_t k = 0; k < mk.ids.size(); k++) {
         if (src.contours[mk.ids[k]].isPoint()) continue;

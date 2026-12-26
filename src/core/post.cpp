@@ -117,7 +117,9 @@ struct Runner {
         auto& r = self(L); double tol = std::max(1e-4, luaL_optnumber(L, 1, 0.1));
         Pt a{r.getNum("currentX", 0), r.getNum("currentY", 0)}, b{r.getNum("endX", 0), r.getNum("endY", 0)}, c{r.getNum("arcCentreX", 0), r.getNum("arcCentreY", 0)};
         double z0 = r.getNum("currentZ", 0), z1 = r.getNum("endZ", 0), sweep = -r.getNum("arcAngle", 0), rad = dist(a, c);
-        double st = rad > tol ? 2 * std::acos(1 - tol / rad) : PI / 2; int n = std::max(1, (int)std::ceil(std::fabs(sweep) / st - 1e-9)); if (n > 20000) n = 20000;
+        double st = rad > tol ? 2 * std::acos(1 - tol / rad) : PI / 2; 
+        // SheetCam rounds a signed count, so counter-clockwise arcs get one segment fewer. Measured from its output.
+        int n = std::max(1, std::abs((int)(-sweep / st + 0.5))); if (n > 20000) n = 20000;
         for (int i = 1; i <= n; i++) {
             Pt p = i == n ? b : c + rot(a - c, sweep * i / n); double z = z0 > 1e16 ? z1 : z0 + (z1 - z0) * i / n;
             r.num("endX", p.x); r.num("endY", p.y); r.num("endZ", z);
@@ -225,14 +227,13 @@ struct Runner {
                 continue;
             }
             const Tool* t = o.p.count("Tool") ? job.tool(o.p.integer("Tool")) : nullptr;
-            if (t && !(tool == t)) { // values are visible to OnNewOperation before the change itself
-                toolVars(*t);
-            }
-            num("feedRate", o.p.num("Feed rate", t ? t->p.num("Feed rate") : 0));
+            // The previous tool stays current until its last cut has been ended, after OnNewOperation.
+            if (t && !haveTool) toolVars(*t);
             call("OnNewOperation"); comment(o.p.str("Comment"));
             if (ty == "CodeOperation") { lift(); snippet(job, o.p.integer("CodeSnip", -1)); if (o.p.integer("CodeSnip", -1) < 0) code(o.p.str("Code")); continue; }
             if (ty == "MoveOperation") { moveTo(o); continue; }
             changeTool(job, t); if (!t) continue;
+            num("feedRate", o.p.num("Feed rate", t->p.num("Feed rate")));
             double pierce = t->isMarker() ? t->p.num("Cut height") : t->p.num("Pierce height", t->p.num("Cut height")), ch = t->p.num("Cut height"), plunge = t->p.num("Plunge rate"); 
             for (auto& h : op.holes) {
                 lift(); num("entityLength", 0); num("holeDiameter", h.diameter); num("drillZ", ch); num("drillStart", 0); num("feedRate", plunge);
