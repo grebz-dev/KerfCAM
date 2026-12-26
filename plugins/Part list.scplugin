@@ -1,0 +1,41 @@
+-- KerfCAM sample plugin: lists the parts in the job with their sizes and positions.
+-- It uses the same calls as SheetCam plugins, so it is also a starting point for your own.
+
+local app = sc.scApp()
+local handler = wx.wxEvtHandler()
+
+function OnAbout(event)
+   event:GetTextCtrl():AppendText("Shows a table of the parts in the job. Supplied with KerfCAM.")
+end
+
+local function show()
+   local parts = sc.Parts:Get()
+   if parts:GetCount() == 0 then
+      wx.wxMessageBox("There are no parts in this job.", "Part list", wx.wxOK + wx.wxICON_INFORMATION)
+      return
+   end
+   local dialog = wx.wxDialog(app:GetTopWindow(), wx.wxID_ANY, "Part list", wx.wxDefaultPosition, wx.wxSize(520, 340), wx.wxDEFAULT_DIALOG_STYLE + wx.wxRESIZE_BORDER)
+   local list = wx.wxListCtrl(dialog, wx.wxID_ANY, wx.wxDefaultPosition, wx.wxDefaultSize, wx.wxLC_REPORT)
+   for i, name in ipairs({ "Part", "Width mm", "Height mm", "X mm", "Y mm" }) do
+      list:InsertColumn(i - 1, name)
+      list:SetColumnWidth(i - 1, i == 1 and 180 or 80)
+   end
+   for i = 0, parts:GetCount() - 1 do
+      local part = parts:op_index(i)
+      local size, pos = part:GetSize(), part:GetPosition()
+      list:InsertItem(i, part.name)
+      for column, value in ipairs({ size.x, size.y, pos.x, pos.y }) do
+         list:SetItem(i, column, string.format("%.2f", value))
+      end
+   end
+   local sizer = wx.wxBoxSizer(wx.wxVERTICAL)
+   sizer:Add(list, 1, wx.wxEXPAND)
+   dialog:SetSizer(sizer)
+   dialog:ShowModal()
+   dialog:Destroy()
+end
+
+app:SetMenuPath("/&Plugins")
+local id = app:AddMenu(handler, "Plugins", "&Part list", "List the parts in this job", "", sc.ITEM_NORMAL)
+handler:Connect(id, sc.wxEVT_ACTION, show)
+app:UpdateBars()

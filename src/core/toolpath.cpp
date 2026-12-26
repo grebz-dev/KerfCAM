@@ -367,6 +367,7 @@ OpPath operationPath(const Job& job, int pi, int oi, const PathSettings& set, st
             if (c.isPoint()) r.holes.push_back({pi, oi, part.place(c.segs[0].a), 0});
             else if (c.isCircle(&q, &rad) && 2 * rad >= mn - 1e-6 && 2 * rad <= mx + 1e-6) r.holes.push_back({pi, oi, part.place(q), 2 * rad});
         }
+        if (r.holes.empty()) say("no points or circles on this layer are in its size range");
         std::vector<std::pair<Pt, Pt>> it; for (auto& h : r.holes) it.push_back({h.pos, h.pos});
         std::vector<Hole> s; for (int k : route(it, startCorner(job.partBox(part), o.p.integer("Start position")), Cost(o.p.num("Cut direction", 0.5)), 0)) s.push_back(r.holes[k]);
         r.holes = s; return r;

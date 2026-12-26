@@ -9,7 +9,7 @@
 
 using namespace kc;
 
-enum { ID_MENU = 5000, ID_LAYER = 5200, ID_LAYERCOPY = 5600 };
+enum { ID_MENU = 20000 };
 
 Canvas::Canvas(wxWindow* parent, Host& host) : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS), m_host(host) {
     SetBackgroundStyle(wxBG_STYLE_PAINT); SetMinSize({200, 150});
@@ -98,7 +98,7 @@ void Canvas::paint(wxDC& dc, wxSize size) {
     auto rect = [&](Box b) { wxPoint q[4] = {pt({b.x1, b.y1}), pt({b.x2, b.y1}), pt({b.x2, b.y2}), pt({b.x1, b.y2})}; dc.DrawPolygon(4, q); };
     if (st.p.flag("ShowMachine")) {
         dc.SetPen(*wxTRANSPARENT_PEN); dc.SetBrush(wxBrush(st.colour("ColMachine"))); rect(j.machine());
-        dc.SetBrush(*wxTRANSPARENT_BRUSH); dc.SetPen(wxPen(st.colour("ColMaterial"), 1)); rect(j.material());
+        dc.SetBrush(wxBrush(st.colour("ColMachine").ChangeLightness(107))); dc.SetPen(wxPen(st.colour("ColMaterial"), 1)); rect(j.material());
         dc.SetPen(wxPen(wxColour(255, 70, 70), 2)); dc.DrawLine(pt({0, 0}), pt({40 / view.scale, 0})); dc.SetPen(wxPen(wxColour(70, 255, 70), 2)); dc.DrawLine(pt({0, 0}), pt({0, 40 / view.scale}));
     }
     int op = m_host.currentOp(); const Part* src = cur >= 0 ? &j.source(j.parts[cur]) : nullptr;
@@ -168,7 +168,7 @@ int Canvas::startAt(Pt p) const {
     return best;
 }
 bool Canvas::hoverPoint(Pt p, Pt& local, int& contour, bool corners) const {
-    int cur = m_host.currentPart(), op = m_host.currentOp(); if (cur < 0 || op < 0) return false; const Job& j = m_host.job(); const Part& s = j.source(j.parts[cur]); if (op >= (int)s.ops.size()) return false;
+    int cur = m_host.currentPart(), op = m_host.currentOp(); if (cur < 0 || op < 0) return false; const Job& j = m_host.job(); const Part& s = j.source(j.parts[cur]); if (op >= (int)s.ops.size() || s.ops[op].type() != "JetOperation") return false;
     std::string layer = s.ops[op].p.str("Layer"); Pt q = j.parts[cur].unplace(p); double bd = 14 / view.scale; int bs = 0; double bt = 0; contour = -1;
     for (size_t i = 0; i < s.contours.size(); i++) { if (s.contours[i].layer != layer || s.contours[i].isPoint()) continue; int k; double t, d = s.contours[i].nearest(q, &k, &t); if (d < bd) { bd = d; contour = (int)i; bs = k; bt = t; } }
     if (contour < 0) return false;

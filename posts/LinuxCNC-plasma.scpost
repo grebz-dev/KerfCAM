@@ -1,0 +1,78 @@
+-- KerfCAM sample post: LinuxCNC plasma with a G38.2 probe touch-off before each pierce.
+-- Written for KerfCAM. It does not use PlasmaC material files. Check it against your own machine before you cut.
+
+-- Probing feed rate in mm/min, how far to probe, and how far the switch travels before it trips, in millimetres.
+probeFeed = 600
+probeDepth = 30
+switchOffset = 1.5
+
+post.DefineVariable("probeFeed", sc.unitFEED, 0, 1e17)
+post.DefineVariable("probeDepth", sc.unitLINEAR, 0, 1e17)
+post.DefineVariable("switchOffset", sc.unitLINEAR, -1e17, 1e17)
+post.ForceExtension("ngc")
+
+function OnAbout(event)
+   local ctrl = event:GetTextCtrl()
+   ctrl:AppendText("LinuxCNC plasma post supplied with KerfCAM.\n")
+   ctrl:AppendText("Probes with G38.2, then sets Z with G10 L20 P0.\n")
+end
+
+function OnInit()
+   post.SetCommentChars("()", "[]")
+   post.Text("(", fileName, ")\n")
+   if scale == metric then post.Text("G21\n") else post.Text("G20\n") end
+   post.Text("G17 G40 G49 G80 G90 G91.1 G94\nG64 P")
+   post.Number(0.1 * scale, "0.0###")
+   post.Eol()
+   minArcSize = 0.2
+end
+
+function OnFinish() post.Text("M5\nM2\n") end
+
+local function position()
+   post.ModalNumber(" X", endX * scale, "0.0000")
+   post.ModalNumber(" Y", endY * scale, "0.0000")
+   post.ModalNumber(" Z", endZ * scale, "0.0000")
+end
+
+function OnRapid() post.ModalText("G0") position() post.Eol() end
+function OnMove()
+   post.ModalText("G1")
+   position()
+   post.ModalNumber(" F", feedRate * scale, "0.0##")
+   post.Eol()
+end
+function OnArc()
+   if arcAngle < 0 then post.ModalText("G3") else post.ModalText("G2") end
+   position()
+   post.Text(" I")
+   post.Number((arcCentreX - currentX) * scale, "0.0000")
+   post.Text(" J")
+   post.Number((arcCentreY - currentY) * scale, "0.0000")
+   post.ModalNumber(" F", feedRate * scale, "0.0##")
+   post.Eol()
+end
+
+function OnPenDown()
+   if toolClass == "MarkerTool" then post.Text("M8\n") return end
+   post.CancelModalText()
+   post.Text("G91\nG38.2 Z-")
+   post.Number(probeDepth * scale, "0.0000")
+   post.Text(" F")
+   post.Number(probeFeed * scale, "0.0##")
+   post.Text("\nG90\nG10 L20 P0 Z-")
+   post.Number(switchOffset * scale, "0.0000")
+   post.Eol()
+   post.CancelModalNumbers()
+   post.ModalText("G0")
+   post.ModalNumber(" Z", pierceHeight * scale, "0.0000")
+   post.Text("\nM3 S1\n")
+   if preheat + pierceDelay > 0 then post.Text("G4 P") post.Number(preheat + pierceDelay, "0.0##") post.Eol() end
+end
+function OnPenUp()
+   if toolClass == "MarkerTool" then post.Text("M9\n") else post.Text("M5\n") end
+   if endDelay > 0 then post.Text("G4 P") post.Number(endDelay, "0.0##") post.Eol() end
+end
+function OnNewPart() post.Text("(Part: ", partName, ")\n") end
+function OnNewOperation() post.Text("(Operation: ", operationName, ")\n") end
+function OnComment() post.Text("(", commentText, ")\n") end

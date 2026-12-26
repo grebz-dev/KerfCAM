@@ -310,8 +310,6 @@ bool importDrawing(const std::string& path, const ImportOptions& o, Part& part, 
     part.drawingOrigin = c * -1; part.drawingFile = path; part.name = stem(path);
     if (o.position == 0) part.pos = c; else if (o.position == 1) part.pos = {0, 0};
     warnings = im.warnings;
-    int open = 0; for (auto& k : part.contours) if (!k.closed() && !k.isPoint()) open++;
-    if (open) warnings.push_back(std::to_string(open) + (open == 1 ? " outline is" : " outlines are") + " not closed. Turn on Show path ends to find the gaps.");
     return true;
 }
 

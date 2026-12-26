@@ -1,0 +1,106 @@
+-- KerfCAM sample post: Mach3 plasma, metric or inch, with a G28.1 touch-off before each pierce.
+-- Written for KerfCAM. Check every value here against your own machine before you cut.
+
+-- Distance to cut between touch-offs, in millimetres. 0 touches off before every pierce.
+refDistance = 0
+-- Touch-off feed rate, in mm/min.
+refFeed = 500
+-- How far the switch travels before it trips, in millimetres.
+switchOffset = 1.5
+
+post.DefineVariable("refDistance", sc.unitLINEAR, 0, 1e17)
+post.DefineVariable("refFeed", sc.unitFEED, 0, 1e17)
+post.DefineVariable("switchOffset", sc.unitLINEAR, -1e17, 1e17)
+
+function OnAbout(event)
+   local ctrl = event:GetTextCtrl()
+   ctrl:AppendText("Mach3 plasma post supplied with KerfCAM.\n")
+   ctrl:AppendText("M03 and M05 switch the torch. Arcs use incremental I and J.\n")
+   ctrl:AppendText("The torch touches off with G28.1 before piercing.\n")
+end
+
+function OnInit()
+   post.SetCommentChars("()", "[]")
+   post.Text(" (Filename: ", fileName, ")\n")
+   post.Text(" (Post processor: ", postName, ")\n")
+   post.Text(" (Date: ", date, ")\n")
+   if scale == metric then post.Text(" G21 (Units: Metric)\n") else post.Text(" G20 (Units: Inches)\n") end
+   post.Text(" G53 G90 G40\n F1\n")
+   minArcSize = 0.2
+   travelled = 1e17
+end
+
+function OnNewLine()
+   post.Text("N")
+   post.Number(lineNumber, "0000")
+   lineNumber = lineNumber + 10
+end
+
+function OnFinish()
+   post.Text(" M05 M30\n")
+end
+
+local function position()
+   post.ModalNumber(" X", endX * scale, "0.0000")
+   post.ModalNumber(" Y", endY * scale, "0.0000")
+   post.ModalNumber(" Z", endZ * scale, "0.0000")
+end
+
+function OnRapid()
+   post.ModalText(" G00")
+   position()
+   post.Eol()
+end
+
+function OnMove()
+   travelled = travelled + math.hypot(endX - currentX, endY - currentY)
+   post.ModalText(" G01")
+   position()
+   post.ModalNumber(" F", feedRate * scale, "0.0###")
+   post.Eol()
+end
+
+function OnArc()
+   travelled = travelled + math.hypot(currentX - arcCentreX, currentY - arcCentreY) * math.abs(arcAngle)
+   if arcAngle < 0 then post.ModalText(" G03") else post.ModalText(" G02") end
+   position()
+   post.Text(" I")
+   post.Number((arcCentreX - currentX) * scale, "0.0000")
+   post.Text(" J")
+   post.Number((arcCentreY - currentY) * scale, "0.0000")
+   post.ModalNumber(" F", feedRate * scale, "0.0###")
+   post.Eol()
+end
+
+function OnPenDown()
+   if toolClass == "MarkerTool" then post.Text(" M08\n") return end
+   if travelled >= refDistance then
+      travelled = 0
+      post.ModalText(" G28.1")
+      post.Text(" Z")
+      post.Number(pierceHeight * scale, "0.00")
+      post.ModalNumber(" F", refFeed * scale, "0.0###")
+      post.Eol()
+      post.ModalText(" G92")
+      post.Text(" Z")
+      post.Number(-switchOffset * scale, "0.0000")
+      post.Eol()
+      post.CancelModalNumbers()
+      post.ModalText(" G00")
+      post.ModalNumber(" Z", pierceHeight * scale, "0.0000")
+      post.Eol()
+   end
+   if preheat > 0 then post.Text(" G04 P") post.Number(preheat, "0.###") post.Eol() end
+   post.Text(" M03\n")
+   if pierceDelay > 0 then post.Text(" G04 P") post.Number(pierceDelay, "0.###") post.Eol() end
+end
+
+function OnPenUp()
+   if toolClass == "MarkerTool" then post.Text(" M09\n") else post.Text(" M05\n") end
+   if endDelay > 0 then post.Text(" G04 P") post.Number(endDelay, "0.###") post.Eol() end
+end
+
+function OnNewPart() post.Text(" (Part: ", partName, ")\n") end
+function OnNewOperation() post.Text(" (Operation: ", operationName, ")\n") end
+function OnComment() post.Text(" (", commentText, ")\n") end
+function OnToolChange() post.Text(" (Tool: ", toolName, ")\n") end

@@ -41,7 +41,8 @@ void Settings::load() {
         {"AskSave", "1"}, {"ShowWarnings", "1"}, {"SimRapid", "10000"},
         {"ColBackground", "#1a0505"}, {"ColMachine", "#3d0b0b"}, {"ColMaterial", "#8c6a6a"}, {"ColClosed", "#e8503a"}, {"ColOpen", "#c060ff"}, {"ColToolPath", "#35e070"}, {"ColLead", "#ffe23c"}, {"ColRapid", "#5a8cff"}, {"ColWidth", "#24603a"}, {"ColSelected", "#ffffff"}, {"ColStart", "#3ce0ff"}, {"ColOther", "#806060"}};
     for (auto& d : def) p[d.first] = d.second;
-    std::string t; if (readFile(userDir() + "/settings.ini", t)) for (auto& kv : parseIni(t, true)["Settings"]) p[kv.first] = kv.second;
+    std::string t; if (!readFile(userDir() + "/settings.ini", t)) return;
+    Ini saved = parseIni(t, true); for (auto& kv : saved["Settings"]) p[kv.first] = kv.second;
 }
 void Settings::save() const { Ini i; i["Settings"] = p; writeFile(userDir() + "/settings.ini", writeIni(i, true)); }
 wxColour Settings::colour(const std::string& k) const { wxColour c(U(p.str(k))); return c.IsOk() ? c : *wxWHITE; }
