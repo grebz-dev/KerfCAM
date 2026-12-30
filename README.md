@@ -1,11 +1,23 @@
 # KerfCAM
 
+[![build](https://github.com/grebz-dev/KerfCAM/actions/workflows/build.yml/badge.svg)](https://github.com/grebz-dev/KerfCAM/actions/workflows/build.yml)
+
 Tool paths for plasma cutting, for Linux and Windows. KerfCAM keeps the working layout that SheetCam users know, opens
 SheetCam jobs and tool sets, and runs SheetCam post processors (`.scpost`) and Lua plugins.
 
 KerfCAM is written from scratch, with its own code and icons. It is not connected with SheetCam.
 
 > **Dry run first.** Check new output in your controller's preview, and run it with the torch off, before you cut.
+
+![The main window, with parts, tools, operations and layers on the left and a nested job in the middle](docs/screenshots/main.png)
+
+## Download
+
+The [releases page](https://github.com/grebz-dev/KerfCAM/releases) has builds that passed the tests on GitHub.
+
+- **Windows, 64-bit:** unzip `KerfCAM-windows-x86_64.zip` and run `kerfcam.exe`.
+- **Linux, 64-bit:** on Ubuntu 24.04 or later, install wxWidgets with `sudo apt install libwxgtk3.2-1t64`, unpack
+  `KerfCAM-linux-x86_64.tar.gz` and run `bin/kerfcam`.
 
 ## What it does
 
@@ -18,6 +30,15 @@ KerfCAM is written from scratch, with its own code and icons. It is not connecte
 - Machine, job and application options, simulation, job report and undo.
 
 [docs/compatibility.md](docs/compatibility.md) says what has been compared with real SheetCam files and what has not.
+
+## Screenshots
+
+| | |
+| --- | --- |
+| **Nesting** ![Nesting mode with one part selected](docs/screenshots/nesting.png) | **Contour editing** ![Contour mode with all holes selected and its menu open](docs/screenshots/contours.png) |
+| **Simulation** ![A job partly cut in the simulation](docs/screenshots/simulation.png) | **Job options** ![Job options, material page](docs/screenshots/job.png) |
+| **Tool** ![Tool settings](docs/screenshots/tool.png) | **Cut path** ![Jet cut settings with offset, feed rate and leads](docs/screenshots/cut-path.png) |
+| **Path rules** ![Path rules](docs/screenshots/path-rules.png) | **Machine** ![Machine options with the post processor and output settings](docs/screenshots/machine.png) |
 
 ## Build on Linux
 
@@ -54,6 +75,9 @@ other DLLs. Copy the `posts` and `plugins` folders along with `kerfcam.exe`.
 ```sh
 ctest --test-dir build --output-on-failure
 ```
+
+GitHub builds and tests every push to `main` on Linux and Windows. When both pass and the version in `CMakeLists.txt` has
+no release yet, it publishes the two packages it tested. To make a new release, raise that version.
 
 To compare with your own SheetCam output, make one folder for each job with its `.job`, `.scpost` and `.tap`, and an
 `options.txt` that holds `--inch` if the job is in inches. Then:

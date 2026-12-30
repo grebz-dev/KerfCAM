@@ -1,34 +1,101 @@
 name: build
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build libwxgtk3.2-dev
-      - run: cmake -S . -B build -G Ninja -DCMAKE_INSTALL_PREFIX=dist
-      - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
-      - run: cmake --install build
-      - run: tar czf kerfcam-linux.tar.gz -C dist .
+      - name: Install wxWidgets
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libwxgtk3.2-dev xvfb
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: |
+          cmake --install build --prefix KerfCAM-linux --strip
+          tar czf KerfCAM-linux-x86_64.tar.gz KerfCAM-linux
+      - name: Test the packaged program
+        run: |
+          mkdir try && tar xzf KerfCAM-linux-x86_64.tar.gz -C try
+          bash tests/package.sh try/KerfCAM-linux/bin try/KerfCAM-linux/share/kerfcam
+          code=0; HOME="$PWD/try" timeout 10 xvfb-run -a try/KerfCAM-linux/bin/kerfcam package-test.job || code=$?
+          test "$code" -eq 124   # still running when the time was up
       - uses: actions/upload-artifact@v4
         with:
-          name: kerfcam-linux
-          path: kerfcam-linux.tar.gz
+          name: linux
+          path: KerfCAM-linux-x86_64.tar.gz
+          if-no-files-found: error
+
   windows:
     runs-on: windows-latest
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release -DKERFCAM_FETCH_WX=ON
-      - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
-      - run: cmake --install build --prefix dist --component Unspecified
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_BUILD_TYPE=Release -DKERFCAM_FETCH_WX=ON
+          cmake --build build
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: |
+          cmake --install build --prefix KerfCAM-windows --component Unspecified --strip
+          7z a KerfCAM-windows-x86_64.zip KerfCAM-windows
+      - name: Test the packaged program
+        run: |
+          7z x KerfCAM-windows-x86_64.zip -otry
+          export PATH=/usr/bin:/c/Windows/System32   # without the compiler's own DLLs
+          bash tests/package.sh try/KerfCAM-windows try/KerfCAM-windows
+          code=0; timeout 10 try/KerfCAM-windows/kerfcam.exe package-test.job || code=$?
+          test "$code" -eq 124   # still running when the time was up
       - uses: actions/upload-artifact@v4
         with:
-          name: kerfcam-windows
-          path: dist
+          name: windows
+          path: KerfCAM-windows-x86_64.zip
+          if-no-files-found: error
+
+  # Publishes the two packages tested above, once for each version number in CMakeLists.txt.
+  release:
+    needs: [linux, windows]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^project(KerfCAM VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          test -n "$version"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::notice::v$version is already released. Raise the version in CMakeLists.txt to publish a new one."
+            exit 0
+          fi
+          cd packages
+          sha256sum KerfCAM-linux-x86_64.tar.gz KerfCAM-windows-x86_64.zip > SHA256SUMS.txt
+          gh release create "v$version" --target "$GITHUB_SHA" --title "KerfCAM $version" --generate-notes \
+            --notes "Built and tested by GitHub Actions. Check new output in your controller's preview, and run it with the torch off, before you cut." \
+            KerfCAM-linux-x86_64.tar.gz KerfCAM-windows-x86_64.zip SHA256SUMS.txt
