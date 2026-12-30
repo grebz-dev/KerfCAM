@@ -1,5 +1,9 @@
 if(KERFCAM_FETCH_WX)
   include(FetchContent)
+  # wxWidgets 3.2.6 asks for CMake 3.0 rules, which CMake 4 only accepts when told to.
+  if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+  endif()
   set(wxBUILD_SHARED OFF CACHE BOOL "" FORCE)
   set(wxBUILD_SAMPLES OFF CACHE STRING "" FORCE)
   set(wxBUILD_INSTALL OFF CACHE BOOL "" FORCE)
