@@ -1,6 +1,8 @@
-# Runs only when a version tag such as v0.1.0 is pushed. Ordinary pushes and pull requests do not start it.
+# Runs only when a release is wanted: from the "Run workflow" button on the Actions page, or when a version tag
+# such as v0.1.0 is pushed. Ordinary pushes and pull requests do not start it.
 name: release
 on:
+  workflow_dispatch:
   push:
     tags: ['v[0-9]*']
 permissions:
@@ -10,15 +12,30 @@ jobs:
   version:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check that the tag matches the version in CMakeLists.txt
+      - name: Check that this version can be released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/^project(KerfCAM VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME but CMakeLists.txt says $version."
-            exit 1
+          if [ -z "$version" ]; then echo "::error::CMakeLists.txt has no version."; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::The tag is $GITHUB_REF_NAME but CMakeLists.txt says $version."; exit 1
+            fi
+          elif [ "$GITHUB_REF_NAME" != main ]; then
+            echo "::error::Releases are made from main, not $GITHUB_REF_NAME."; exit 1
+          elif [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+            echo "::error::v$version already exists. Raise the version in CMakeLists.txt first."; exit 1
           fi
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::v$version is already released. Raise the version in CMakeLists.txt first."; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   linux:
     needs: version
@@ -82,9 +99,9 @@ jobs:
           path: KerfCAM-windows-x86_64.zip
           if-no-files-found: error
 
-  # Publishes the two packages that were tested above.
+  # Publishes the two packages that were tested above. This also creates the tag if there is none yet.
   release:
-    needs: [linux, windows]
+    needs: [version, linux, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -98,9 +115,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           cd packages
           sha256sum KerfCAM-linux-x86_64.tar.gz KerfCAM-windows-x86_64.zip > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "KerfCAM ${GITHUB_REF_NAME#v}" --generate-notes \
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "KerfCAM $VERSION" --generate-notes \
             --notes "Built and tested by GitHub Actions. Check new output in your controller's preview, and run it with the torch off, before you cut." \
             KerfCAM-linux-x86_64.tar.gz KerfCAM-windows-x86_64.zip SHA256SUMS.txt

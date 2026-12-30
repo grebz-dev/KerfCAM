@@ -76,12 +76,14 @@ ctest --test-dir build --output-on-failure
 
 ### Make a release
 
-GitHub builds only when a version tag is pushed, so run the tests on your own computer before you push.
+GitHub builds only when you ask for a release, so run the tests on your own computer before you push.
 
-1. Raise the version in `CMakeLists.txt`, commit and push.
-2. Tag that commit and push the tag, for example `git tag v0.2.0 && git push origin v0.2.0`.
+1. Raise the version in `CMakeLists.txt`, commit and push to `main`.
+2. On the [release page under Actions](https://github.com/grebz-dev/KerfCAM/actions/workflows/release.yml), choose **Run workflow**.
+   Pushing a matching tag, such as `v0.2.0`, does the same.
 
-GitHub then checks that the tag matches the version, builds and tests both packages, and publishes them only if everything passes.
+GitHub builds and tests both packages. It creates the tag and publishes the release only if everything passes, and it stops
+if that version is already released.
 
 ### Compare with SheetCam
 
