@@ -60,6 +60,9 @@ static void numbers() {
 static void posts() {
     PostOptions o; o.programDir = KERF_SOURCE_DIR; o.date = "01/02/2026"; o.outputName = "plate.tap"; std::string err; PostResult r; Job j = plate();
     for (auto n : {"Mach3-plasma.scpost", "LinuxCNC-plasma.scpost"}) { PostInfo i; std::string p = std::string(KERF_SOURCE_DIR) + "/posts/" + n; CHECK(inspectPost(p, o, i, err)); CHECK(!i.about.empty()); CHECK(runPost(p, j, buildProgram(j), o, r, err)); if (!err.empty()) std::printf("%s\n", err.c_str()); }
+    // The last post probes the plate before each of the three pierces.
+    auto countOf = [&](const char* t) { size_t c = 0, i = 0; while ((i = r.code.find(t, i)) != std::string::npos) { c++; i++; } return c; };
+    CHECK(countOf("G38.2") == 3 && countOf("M3") == 3 && countOf("M5") >= 3);
     // Event order, modal output and the arc splitting rule, on a post small enough to read.
     std::string post = "function OnInit() post.Text('start\\n') end\nfunction OnRapid() post.ModalText('G0') post.ModalNumber(' X', endX, '0.0##') post.ModalNumber(' Z', endZ, '0.0##') post.Eol() end\nfunction OnPenDown() post.Text('on\\n') end\nfunction OnPenUp() post.Text('off\\n') end\nfunction OnFinish() post.Text('end\\n') end\nfunction OnMove() moves = (moves or 0) + 1 end\nfunction OnArc() end\nfunction OnNewPart() post.Text('part ', partName, '\\n') end\n", path = "kerf_test.scpost";
     CHECK(writeFile(path, post)); CHECK(runPost(path, j, buildProgram(j), o, r, err)); CHECK(r.code.rfind("start\nG0 Z10.0\npart plate\nG0 X", 0) == 0); CHECK(r.code.size() > 4 && r.code.substr(r.code.size() - 4) == "end\n"); size_t on = 0, at = 0; while ((at = r.code.find("on\n", at)) != std::string::npos) { on++; at++; } CHECK(on == 3);
