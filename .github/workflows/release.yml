@@ -1,17 +1,27 @@
-name: build
+# Runs only when a version tag such as v0.1.0 is pushed. Ordinary pushes and pull requests do not start it.
+name: release
 on:
   push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+    tags: ['v[0-9]*']
 permissions:
   contents: read
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the version in CMakeLists.txt
+        run: |
+          version=$(sed -n 's/^project(KerfCAM VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but CMakeLists.txt says $version."
+            exit 1
+          fi
+
   linux:
+    needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -41,6 +51,7 @@ jobs:
           if-no-files-found: error
 
   windows:
+    needs: version
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -71,15 +82,14 @@ jobs:
           path: KerfCAM-windows-x86_64.zip
           if-no-files-found: error
 
-  # Publishes the two packages tested above, once for each version number in CMakeLists.txt.
+  # Publishes the two packages that were tested above.
   release:
     needs: [linux, windows]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: packages
@@ -87,15 +97,10 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          version=$(sed -n 's/^project(KerfCAM VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          test -n "$version"
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo "::notice::v$version is already released. Raise the version in CMakeLists.txt to publish a new one."
-            exit 0
-          fi
           cd packages
           sha256sum KerfCAM-linux-x86_64.tar.gz KerfCAM-windows-x86_64.zip > SHA256SUMS.txt
-          gh release create "v$version" --target "$GITHUB_SHA" --title "KerfCAM $version" --generate-notes \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "KerfCAM ${GITHUB_REF_NAME#v}" --generate-notes \
             --notes "Built and tested by GitHub Actions. Check new output in your controller's preview, and run it with the torch off, before you cut." \
             KerfCAM-linux-x86_64.tar.gz KerfCAM-windows-x86_64.zip SHA256SUMS.txt

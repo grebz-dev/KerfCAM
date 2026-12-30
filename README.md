@@ -1,7 +1,5 @@
 # KerfCAM
 
-[![build](https://github.com/grebz-dev/KerfCAM/actions/workflows/build.yml/badge.svg)](https://github.com/grebz-dev/KerfCAM/actions/workflows/build.yml)
-
 Tool paths for plasma cutting, for Linux and Windows. KerfCAM keeps the working layout that SheetCam users know, opens
 SheetCam jobs and tool sets, and runs SheetCam post processors (`.scpost`) and Lua plugins.
 
@@ -76,8 +74,16 @@ other DLLs. Copy the `posts` and `plugins` folders along with `kerfcam.exe`.
 ctest --test-dir build --output-on-failure
 ```
 
-GitHub builds and tests every push to `main` on Linux and Windows. When both pass and the version in `CMakeLists.txt` has
-no release yet, it publishes the two packages it tested. To make a new release, raise that version.
+### Make a release
+
+GitHub builds only when a version tag is pushed, so run the tests on your own computer before you push.
+
+1. Raise the version in `CMakeLists.txt`, commit and push.
+2. Tag that commit and push the tag, for example `git tag v0.2.0 && git push origin v0.2.0`.
+
+GitHub then checks that the tag matches the version, builds and tests both packages, and publishes them only if everything passes.
+
+### Compare with SheetCam
 
 To compare with your own SheetCam output, make one folder for each job with its `.job`, `.scpost` and `.tap`, and an
 `options.txt` that holds `--inch` if the job is in inches. Then:
